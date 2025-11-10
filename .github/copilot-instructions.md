@@ -88,6 +88,20 @@ All code files should include a comprehensive header comment section with the fo
 - Consider the impact of changes on the broader codebase
 - Maintain backwards compatibility unless breaking changes are explicitly requested
 
+### Development Process with User
+
+In this project, the AI assistant worked closely with the user in an iterative, incremental manner to build the dpx_tagtag_udp_serial UDP-to-Serial bridge tool. Key practices included:
+
+- **Iterative Development**: Started with a basic skeleton, added features one by one (splash, prompts, UDP listening, serial output, watchword alerts), and refined based on user feedback and testing.
+- **Small, Tested Changes**: Each modification was minimal, tested immediately, and only proceeded after validation. For example, added IP validation, fallback binding, and debug prints to resolve binding and receiving issues.
+- **User-Driven Fixes**: Addressed specific problems like port binding failures, interface selection, watchword triggering, and exit handling through targeted updates, ensuring the tool worked on the user's Windows setup.
+- **Cross-Platform Considerations**: Implemented OS-specific commands (PowerShell for Windows, ifconfig for macOS) and used standard libraries for portability.
+- **Error Handling and Debugging**: Added try-except blocks, debug prints, and fallbacks (e.g., bind to all interfaces if specific IP fails) to make the tool robust and easy to troubleshoot.
+- **Documentation**: Maintained verbatim change logs, updated README with verbose instructions, and improved inline comments for readability.
+- **Avoid Breaking Changes**: Ensured each change preserved working functionality; if issues arose (e.g., binding errors), reverted or fixed incrementally without disrupting the whole program.
+
+This process resulted in a stable, working tool. Future AIs should follow similar iterative testing, prioritize user feedback, and avoid over-engineering to prevent breaking functional code.
+
 ---
 
 *These instructions help ensure consistent, high-quality AI assistance throughout the development process.*

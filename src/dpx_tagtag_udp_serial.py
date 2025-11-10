@@ -38,6 +38,11 @@
 # → Confirmed clarifications: ASCII banner, null-terminated UDP (strip null + CRLF), watchword in data, spacebar ongoing, 'q' exit when stopped, raw string to serial, validate on Windows.
 # → Started implementation with full file creation, following header format and commenting standards.
 #
+# User prompt: ok bot good work so far. we still havent worked on the serial side. i need to go write some code for that for the recieving serial device but yeah good work. oh lso is there a section that says how we install the thing? like the dependencie... can we automate that somehow?
+# → Confirmed README.md already has installation section with prerequisites and steps.
+# → Created requirements.txt with pyserial>=3.5 for automated dependency installation.
+# → Updated README.md Installation section to use 'pip install -r requirements.txt' instead of manual pip install pyserial.
+#
 # ================================================================================
 
 import socket
@@ -60,7 +65,8 @@ def clear_screen():
 
 def display_splash():
     """
-    Displays the ASCII art splash screen with program description.
+    Displays a colorful ASCII art splash screen to introduce the program.
+    This is shown at startup to give the user a visual welcome.
     """
     splash = """
     ██████╗ ██████╗ ██╗  ██╗    ████████╗ █████╗  ██████╗ ████████╗ █████╗  ██████╗
@@ -76,33 +82,33 @@ def display_splash():
     Lightweight, portable tool for networking/serial debugging on Windows/OSX.
     """
     print(splash)
-    time.sleep(2)  # Brief pause for effect
+    time.sleep(2)  # Pause for 2 seconds so the user can read the splash
 
 def get_network_interfaces():
     """
-    Lists available network interfaces using platform-specific commands.
-    Windows: PowerShell, macOS: ifconfig, others: fallback.
-    Returns a list of interface names.
+    Retrieves a list of available network interfaces (like Wi-Fi or Ethernet).
+    Uses system commands to get the list, adapting for Windows or macOS.
+    Returns a list of interface names for the user to choose from.
     """
     import subprocess
     import sys
     try:
         if sys.platform == "win32":
-            # Windows: Use PowerShell
+            # On Windows, run PowerShell command to list network adapters
             result = subprocess.run(
                 ["powershell.exe", "-Command", "Get-NetAdapter | Select-Object -ExpandProperty Name"],
                 capture_output=True, text=True, check=True
             )
             interfaces = [line.strip() for line in result.stdout.splitlines() if line.strip()]
         elif sys.platform == "darwin":
-            # macOS: Use ifconfig to list interfaces
+            # On macOS, use ifconfig command to list interfaces
             result = subprocess.run(
                 ["ifconfig", "-l"],
                 capture_output=True, text=True, check=True
             )
             interfaces = result.stdout.strip().split()
         else:
-            # Fallback for other OS
+            # For other systems, use a default
             interfaces = ["localhost"]
         return interfaces if interfaces else ["localhost"]
     except Exception as e:
@@ -111,8 +117,9 @@ def get_network_interfaces():
 
 def select_interface(interfaces):
     """
-    Prompts user to select a network interface from the list.
-    Returns the selected interface name.
+    Shows the user a numbered list of network interfaces and lets them pick one.
+    Keeps asking until they enter a valid number.
+    Returns the name of the chosen interface.
     """
     print("\nAvailable Network Interfaces:")
     for i, iface in enumerate(interfaces, 1):
@@ -128,28 +135,28 @@ def select_interface(interfaces):
 
 def get_ip_for_interface(interface_name):
     """
-    Gets the IPv4 address for the selected network interface.
-    Windows: PowerShell, macOS: ifconfig, others: fallback to '' (all interfaces).
-    Returns IP string or ''.
+    Finds the IP address assigned to the chosen network interface.
+    This IP is used for binding the UDP socket.
+    If no valid IP, returns empty string to bind to all interfaces.
     """
     import subprocess
     import sys
     import ipaddress
     try:
         if sys.platform == "win32":
-            # Windows: Get IP for interface
+            # On Windows, use PowerShell to get the IP address of the interface
             result = subprocess.run(
                 ["powershell.exe", "-Command", f"Get-NetIPAddress -InterfaceAlias '{interface_name}' | Where-Object {{$_.AddressFamily -eq 'IPv4'}} | Select-Object -ExpandProperty IPAddress | Select-Object -First 1"],
                 capture_output=True, text=True, check=True
             )
             ip = result.stdout.strip()
         elif sys.platform == "darwin":
-            # macOS: Get IP for interface
+            # On macOS, use ifconfig to find the IP
             result = subprocess.run(
                 ["ifconfig", interface_name, "inet"],
                 capture_output=True, text=True, check=True
             )
-            # Parse output like "inet 192.168.1.1 netmask..."
+            # Parse the output to extract the IP address
             lines = result.stdout.splitlines()
             ip = ""
             for line in lines:
@@ -158,7 +165,7 @@ def get_ip_for_interface(interface_name):
                     break
         else:
             ip = ""
-        # Validate IP
+        # Check if the IP is a valid IPv4 address
         if ip:
             try:
                 addr = ipaddress.ip_address(ip)
@@ -173,8 +180,9 @@ def get_ip_for_interface(interface_name):
 
 def get_port():
     """
-    Prompts user for UDP port number (default 8976).
-    Returns validated port (1024-65535).
+    Asks the user for the UDP port number to listen on.
+    Ports must be between 1024 and 65535 (above 1023 to avoid system ports).
+    Defaults to 8976 if the user just presses Enter.
     """
     port_input = input("Enter UDP port (default 8976): ").strip()
     if port_input and port_input.isdigit():
@@ -185,8 +193,9 @@ def get_port():
 
 def get_serial_interfaces():
     """
-    Lists available serial ports using pyserial, plus 'None' option.
-    Returns a list of port names including 'None'.
+    Gets a list of available serial ports (like COM1 on Windows or /dev/ttyUSB0 on Linux).
+    Uses the pyserial library to detect connected devices.
+    Adds "None" option for testing without serial output.
     """
     ports = [port.device for port in serial.tools.list_ports.comports()]
     ports.append("None (echo only)")
@@ -194,8 +203,9 @@ def get_serial_interfaces():
 
 def select_serial(ports):
     """
-    Prompts user to select a serial interface from the list, including 'None'.
-    Returns the selected port name or None.
+    Displays the list of serial ports and lets the user choose one.
+    If "None" is chosen, returns None (no serial output).
+    Keeps asking until a valid choice is made.
     """
     print("\nAvailable Serial Interfaces:")
     for i, port in enumerate(ports, 1):
@@ -212,25 +222,32 @@ def select_serial(ports):
 
 def get_watchword():
     """
-    Prompts user for watchword (default 'rubberchicken').
-    Returns the watchword string.
+    Asks the user for a "watchword" – a special word in the UDP data that triggers an alert.
+    Defaults to "rubberchicken" if nothing is entered.
     """
     watchword = input("Enter watchword (default 'rubberchicken'): ").strip()
     return watchword if watchword else "rubberchicken"
 
 def blink_alert():
     """
-    Triggers a one-time blinky alert: flashes red text in console for 5 seconds.
-    Uses ANSI escape codes for cross-platform compatibility.
+    Shows a flashing red alert on the screen when the watchword is detected.
+    Uses special text codes to make it blink for 5 seconds.
     """
-    print("\033[91m\033[5mWATCHWORD DETECTED! ALERT!\033[0m")  # Red blinking
-    time.sleep(5)
-    print("\033[0m")  # Reset
+    print("\033[91m\033[5mWATCHWORD DETECTED! ALERT!\033[0m")  # Red blinking text
+    time.sleep(5)  # Wait 5 seconds
+    print("\033[0m")  # Reset text color
 
 def udp_listener(sock, serial_conn, watchword):
     """
-    Thread function: Listens for UDP packets, processes, sends to serial.
-    Strips null, adds CRLF, checks for watchword.
+    Runs in a separate thread to listen for incoming UDP packets.
+    For each packet received:
+    - Decodes the bytes to a string (ignoring errors)
+    - Strips any trailing null characters (\x00)
+    - Adds a carriage return and newline (\r\n) at the end
+    - If serial is connected, sends the message to the serial port
+    - Otherwise, just prints it to the console (echo mode)
+    - Checks if the watchword is in the message; if yes, starts a blinking alert in another thread
+    Keeps running until the global 'running' flag is False.
     """
     global running
     print("UDP listener thread started.")
@@ -257,32 +274,39 @@ def udp_listener(sock, serial_conn, watchword):
 
 def spacebar_monitor():
     """
-    Thread function: Monitors spacebar to toggle running state.
-    Uses msvcrt for Windows compatibility.
+    Runs in a separate thread to watch for keyboard presses.
+    SPACE: toggles listening on/off
+    'c': clears the screen
+    'q': quits the program
+    Uses msvcrt for Windows keyboard detection.
     """
     global running
     import msvcrt
     print("Operation starts running. Press SPACE to stop/start listening, 'c' to clear screen, 'q' to quit (when stopped).")
     while True:
-        if msvcrt.kbhit():
-            key = msvcrt.getch()
-            if key == b' ':  # Spacebar
+        if msvcrt.kbhit():  # Check if a key was pressed
+            key = msvcrt.getch()  # Get the key
+            if key == b' ':  # Spacebar pressed
                 running = not running
                 status = "started" if running else "stopped"
                 print(f"Operation {status}.")
                 if running:
                     print("Now listening for UDP packets...")
-            elif key == b'c':  # Clear screen
-                clear_screen()
-            elif key == b'q':
+            elif key == b'c':  # 'c' pressed
+                clear_screen()  # Clear the console
+            elif key == b'q':  # 'q' pressed
                 running = False
                 print("Exiting...")
                 import os
-                os._exit(0)
+                os._exit(0)  # Force quit all threads
 
 def main():
     """
-    Main function: Orchestrates splash, prompts, and operation loop.
+    The main entry point of the program.
+    Clears the screen, shows the splash, prompts the user for all settings (interface, IP, port, serial, watchword),
+    sets up the UDP socket and serial connection if needed,
+    starts the UDP listener and keyboard monitor threads,
+    and waits for the UDP thread to finish before cleaning up.
     """
     clear_screen()
     display_splash()

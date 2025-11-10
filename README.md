@@ -144,7 +144,7 @@ This tool is ideal for bridging network communications to serial devices, such a
      ```
   3. Install dependencies:
      ```sh
-     pip install pyserial
+     pip install -r requirements.txt
      ```
   4. Run the script:
      ```sh
