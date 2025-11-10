@@ -173,20 +173,15 @@ def get_ip_for_interface(interface_name):
 
 def get_port():
     """
-    Prompts user for UDP port number (default 8976).
+    Prompts user for UDP port number (default 9999).
     Returns validated port (1024-65535).
     """
-    while True:
-        try:
-            port_input = input("Enter UDP port (1024-65535, default 8976): "),
-            if not port_input:
-                return 8976
-            port = int(port_input)
-            if 1024 <= port <= 65535:
-                return port
-        except (ValueError, TypeError):
-            pass
-        print("Invalid port. Must be 1024-65535 or empty for default.")
+    port_input = input("Enter UDP port (default 9999): ").strip()
+    if port_input and port_input.isdigit():
+        port = int(port_input)
+        if 1024 <= port <= 65535:
+            return port
+    return 9999
 
 def get_serial_interfaces():
     """
