@@ -305,8 +305,12 @@ def main():
     # Setup UDP socket
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)  # Allow reuse of address
-    sock.bind(('', port))  # Bind to all interfaces
-    print(f"UDP socket bound to all interfaces:{port}. Listening for packets...")
+    try:
+        sock.bind(('', port))
+        print(f"UDP socket bound to all interfaces:{port}. Listening for packets...")
+    except OSError as e:
+        print(f"Failed to bind to port {port}: {e}. Try a different port.")
+        sys.exit(1)
     
     # Setup serial if selected
     serial_conn = None
