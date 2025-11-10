@@ -274,9 +274,11 @@ def spacebar_monitor():
                     print("Now listening for UDP packets...")
             elif key == b'c':  # Clear screen
                 clear_screen()
-            elif key == b'q' and not running:
+            elif key == b'q':
+                running = False
                 print("Exiting...")
-                sys.exit(0)
+                import os
+                os._exit(0)
 
 def main():
     """
