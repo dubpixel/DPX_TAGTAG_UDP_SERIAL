@@ -40,9 +40,9 @@
     <img src="images/logo.png" alt="Logo" height="120">
   </a>
 <h1 align="center">dpx_tagtag_udp_serial</h1>
-<h3 align="center"><i>udp to serial translator for TagTag</i></h3>
+<h3 align="center"><i>UDP-to-Serial Bridge Tool</i></h3>
   <p align="center">
-    ...a short description to tease interest
+    A lightweight, cross-platform Python tool that receives UDP packets, processes them, and forwards the data to a serial device. Includes watchword detection for alerts.
     <br />
      »  
      <a href="https://github.com/dubpixel/dpx_tagtag_udp_serial"><strong>Project Here!</strong></a>
@@ -83,10 +83,17 @@
 <!-- ABOUT THE PROJECT -->
 <details>
 <summary><h3>About The Project</h3></summary>
-a lengthy description about the project that should probably be many lines. this is where you can get deep about shit and be like oh man its the best hot dog in the universe because i use the koskusko mustart!
-</br>
+The dpx_tagtag_udp_serial is a simple yet powerful UDP-to-Serial bridge tool designed for networking and serial debugging tasks. It listens for incoming UDP packets on a specified port and interface, processes the data by stripping null terminators and appending CRLF (\r\n), then forwards the result to a selected serial port. If no serial port is chosen, it echoes the data to the console instead.
 
-*author(s): // www.dubpixel.tv  - i@dubpixel.tv | other authors* 
+Key features include:
+- **Watchword Detection**: Triggers a visual alert (flashing red text) whenever the watchword "rubberchicken" is detected in incoming UDP data.
+- **Cross-Platform**: Works on Windows, macOS, and Linux with minimal dependencies.
+- **Flexible Operation**: Start/stop listening with SPACE, clear screen with 'c', quit anytime with 'q'.
+- **Debugging Support**: Displays received packets, processed data, and status messages for easy troubleshooting.
+
+This tool is ideal for bridging network communications to serial devices, such as in IoT projects, hardware debugging, or data logging scenarios.
+
+*author(s): Joshua Fleitell - i@dubpixel.tv | AI-assisted development*
 </br>
 <h3>Images</h3>
 
@@ -97,7 +104,8 @@ a lengthy description about the project that should probably be many lines. this
 
 ### Built With 
  
- * 
+ * [![Python][Python.org]][Python-url] - Core language
+ * [![PySerial][PySerial.io]][PySerial-url] - Serial communication library
 
 <!--
  * [![KiCad][KiCad.org]][KiCad-url]
@@ -120,33 +128,87 @@ a lengthy description about the project that should probably be many lines. this
 ## Getting Started
 
   ### Prerequisites
-  * 
+  - **Python 3.8+**: Download from [python.org](https://python.org). Ensure it's added to your PATH.
+  - **PySerial**: Install via `pip install pyserial` for serial port support.
+  - **Optional**: Disable firewall for UDP testing if needed.
+
   ### Installation
 
-  1. 
+  1. Clone the repo:
+     ```sh
+     git clone https://github.com/dubpixel/dpx_tagtag_udp_serial.git
+     ```
+  2. Navigate to the project directory:
+     ```sh
+     cd dpx_tagtag_udp_serial
+     ```
+  3. Install dependencies:
+     ```sh
+     pip install pyserial
+     ```
+  4. Run the script:
+     ```sh
+     python src/dpx_tagtag_udp_serial.py
+     ```
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 <!-- USAGE EXAMPLES -->
 ## Usage
 
-1. <!-- Use this space to show useful examples of how a project can be used. Additional screenshots, code examples and demos work well in this space. You may also link to more resources.
+1. **Launch the Tool**:
+   - Run `python src/dpx_tagtag_udp_serial.py`.
+   - The tool displays an ASCII splash screen and prompts for configuration.
 
-_For more examples, please refer to the [Documentation](https://example.com)_-->
+2. **Select Network Interface**:
+   - Choose from the listed network interfaces (e.g., Wi-Fi, Ethernet).
+   - The tool binds to all interfaces by default for reliability.
+
+3. **Enter UDP Port**:
+   - Default is 8976. Press Enter to use default or enter a custom port (1024-65535).
+
+4. **Select Serial Port**:
+   - Choose from available serial ports (e.g., COM1 on Windows).
+   - Select "None (echo only)" to skip serial output and echo to console instead.
+
+5. **Set Watchword**:
+   - Default is "rubberchicken". Press Enter to use default or enter custom.
+
+6. **Operation**:
+   - The tool starts listening automatically.
+   - **Controls**:
+     - **SPACE**: Pause/resume listening.
+     - **'c'**: Clear the console screen.
+     - **'q'**: Quit the tool immediately.
+   - Incoming UDP packets are displayed with raw data.
+   - Data is processed (null stripped, CRLF added) and forwarded to serial or echoed.
+   - If "rubberchicken" is in the data, a flashing red alert appears.
+
+7. **Testing**:
+   - Send UDP packets to the selected IP/port (e.g., from another machine: `echo -n "test\x00" | nc -u <IP> 8976`).
+   - Use Wireshark to verify packets: Filter `ip.src == <sender_ip> and udp and udp.dstport == 8976`.
+   - Watch console for "Received: ..." and processing messages.
+
+_For troubleshooting, ensure no firewall blocks UDP and the interface is active._
 <!-- REFLECTION -->
 ## Reflection
 
-* what did we learn? 
-  - _x_
-* what do we like/hate?
-  - _y_
-* what would/could we do differently?
-  - _z_
+* What did we learn?
+  - UDP socket binding and cross-platform interface detection.
+  - Threading for concurrent listening and input handling.
+  - Minimal dependency design for portability.
+* What do we like/hate?
+  - Like: Simple, effective, and debug-friendly with real-time output.
+  - Hate: Occasional port binding issues on Windows; could use more error resilience.
+* What would/could we do differently?
+  - Add configurable baud rates, more watchwords, or GUI mode.
   <!-- ROADMAP -->
 ## Roadmap
 
-- [ ] Feature 1
-    - [ ] Nested Feature
+- [ ] Add support for multiple watchwords.
+- [ ] Implement logging to file.
+- [ ] Add TCP support as an option.
+- [ ] Improve interface selection with IP validation.
 
 See the [open issues](https://github.com/dubpixel/dpx_tagtag_udp_serial/issues) for a full list of proposed features (and known issues).
 
@@ -209,25 +271,7 @@ Don't forget to give the project a star! Thanks again!
 [product-rear-rendering]: images/rear_render.png
 [product-pcbFront]: images/pcb_front.png
 [product-pcbRear]: images/pcb_rear.png
-[Next.js]: https://img.shields.io/badge/next.js-000000?style=for-the-badge&logo=nextdotjs&logoColor=white
-[Next-url]: https://nextjs.org/
-[React.js]: https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB
-[React-url]: https://reactjs.org/
-[Vue.js]: https://img.shields.io/badge/Vue.js-35495E?style=for-the-badge&logo=vuedotjs&logoColor=4FC08D
-[Vue-url]: https://vuejs.org/
-[Angular.io]: https://img.shields.io/badge/Angular-DD0031?style=for-the-badge&logo=angular&logoColor=white
-[Angular-url]: https://angular.io/
-[Svelte.dev]: https://img.shields.io/badge/Svelte-4A4A55?style=for-the-badge&logo=svelte&logoColor=FF3E00
-[Svelte-url]: https://svelte.dev/
-[Laravel.com]: https://img.shields.io/badge/Laravel-FF2D20?style=for-the-badge&logo=laravel&logoColor=white
-[Laravel-url]: https://laravel.com
-[Bootstrap.com]: https://img.shields.io/badge/Bootstrap-563D7C?style=for-the-badge&logo=bootstrap&logoColor=white
-[Bootstrap-url]: https://getbootstrap.com
-[JQuery.com]: https://img.shields.io/badge/jQuery-0769AD?style=for-the-badge&logo=jquery&logoColor=white
-[JQuery-url]: https://jquery.com 
-[KiCad.org]: https://img.shields.io/badge/KiCad-v8.0.6-blue
-[KiCad-url]: https://kicad.org 
-[Fusion-360]: https://img.shields.io/badge/Fusion360-v4.2.0-green
-[Autodesk-url]: https://autodesk.com 
-[FastLed.io]: https://img.shields.io/badge/FastLED-v3.9.9-red
-[FastLed-url]: https://fastled.io 
+[Python.org]: https://img.shields.io/badge/Python-3.8+-blue?style=for-the-badge&logo=python&logoColor=white
+[Python-url]: https://python.org
+[PySerial.io]: https://img.shields.io/badge/PySerial-3.5+-green?style=for-the-badge&logo=python&logoColor=white
+[PySerial-url]: https://pyserial.readthedocs.io/ 
