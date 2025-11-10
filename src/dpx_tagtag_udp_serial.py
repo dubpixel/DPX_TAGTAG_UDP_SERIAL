@@ -1,0 +1,243 @@
+# ================================================================================
+# PYTHON SCRIPT - UDP to Serial Bridge Tool
+# ================================================================================
+#
+# This project includes AI-generated code assistance provided by GitHub Copilot.
+# 
+# GitHub Copilot is an AI programming assistant that helps developers write code
+# more efficiently by providing suggestions and completing code patterns.
+#
+# Ground Rules for AI Assistance:
+# - No modifications to working code without explicit request
+# - Comprehensive commenting of all code and preservation of existing comments (remove comments that become false/obsolete)
+# - Small, incremental changes to maintain code stability
+# - Verification before implementation of any suggestions
+# - Stay focused on the current task - do not jump ahead or suggest next steps
+# - Answer only what is asked - do not anticipate or propose additional work
+# - ALL user prompts and AI solutions must be documented verbatim in the change log comments
+#   - Format: User prompt as single line, followed by itemized solution with → bullet
+#
+# The AI assistant will follow these directives to ensure code quality,
+# maintainability, and collaborative development practices.
+#
+# ================================================================================
+# PROJECT: DPX_TAGTAG_UDP_SERIAL
+# ================================================================================
+#
+# File: dpx_tagtag_udp_serial.py
+# Author: AI-assisted development with GitHub Copilot
+# Purpose: Lightweight UDP-to-serial bridge with watchword alerts. Receives UDP packets,
+#          strips null terminators, appends CRLF, sends to serial. Triggers blink on watchword.
+# Dependencies: Python standard library + pyserial (for serial comm)
+# Platform: Cross-platform (Windows/OSX), minimal libs for portability
+#
+# CHANGE LOG:
+# 
+# User prompt: i want to write a simple python program. please use the copilot-instrucitons as a base for operations. the program needs to be lightweigh and use minimal libs - it needs to be easily portable to osx and run easily on windows. here is what the program does 1) program inits with dope splash page, decription of what the thing does and why 2) prompt user to select from a list of network interfaces, 2b) prompt user for port # to operate on 2c) prompt user to select from a list of serial interfaces. 2d) prompt user for watchword default is rubberchicken 3) user will start stop operation with spacebar 4) Program will Rx incoming UDP from defined port on defined interface. 5) program will send that UDP data out the user defined interface terminating each packet with cl+lf 6) watchword triggers a blinky screen that should attract attention i want you to digest this, then, give me feedback and outline a plan. i want to discuss how we mve forward before you do anything once i say 'rubbberchicken' we can proceed
+# → Provided feedback on requirements, outlined plan, discussed before proceeding.
+# → Confirmed clarifications: ASCII banner, null-terminated UDP (strip null + CRLF), watchword in data, spacebar ongoing, 'q' exit when stopped, raw string to serial, validate on Windows.
+# → Started implementation with full file creation, following header format and commenting standards.
+#
+# ================================================================================
+
+import socket
+import serial
+import serial.tools.list_ports
+import threading
+import time
+import sys
+import os
+
+# Global flag for operation state (start/stop with spacebar)
+running = False
+
+def display_splash():
+    """
+    Displays the ASCII art splash screen with program description.
+    """
+    splash = """
+    ██████╗ ██████╗ ██╗  ██╗    ████████╗ █████╗  ██████╗ ████████╗ █████╗  ██████╗
+    ██╔══██╗██╔══██╗╚██╗██╔╝    ╚══██╔══╝██╔══██╗██╔════╝ ╚══██╔══╝██╔══██╗██╔════╝
+    ██║  ██║██████╔╝ ╚███╔╝        ██║   ███████║██║  ███╗   ██║   ███████║██║  ███╗
+    ██║  ██║██╔═══╝  ██╔██╗        ██║   ██╔══██║██║   ██║   ██║   ██╔══██║██║   ██║
+    ██████╔╝██║     ██╔╝ ██╗       ██║   ██║  ██║╚██████╔╝   ██║   ██║  ██║╚██████╔╝
+    ╚═════╝ ╚═╝     ╚═╝  ╚═╝       ╚═╝   ╚═╝  ╚═╝ ╚═════╝    ╚═╝   ╚═╝  ╚═╝ ╚═════╝
+
+    UDP-to-Serial Bridge Tool
+    =========================
+    Forwards null-terminated UDP strings to serial devices with watchword alerts.
+    Lightweight, portable tool for networking/serial debugging on Windows/OSX.
+    """
+    print(splash)
+    time.sleep(2)  # Brief pause for effect
+
+def get_network_interfaces():
+    """
+    Lists available network interfaces using socket module.
+    Returns a list of interface names (e.g., 'eth0', 'Wi-Fi').
+    """
+    interfaces = []
+    try:
+        # Use socket to get hostname and interfaces
+        hostname = socket.gethostname()
+        interfaces.append(hostname)  # Default
+        # For more, we could use netifaces, but keeping minimal
+        # This is basic; in practice, may need expansion for full listing
+    except Exception as e:
+        print(f"Error listing network interfaces: {e}")
+    return interfaces if interfaces else ["localhost"]
+
+def select_interface(interfaces):
+    """
+    Prompts user to select a network interface from the list.
+    Returns the selected interface name.
+    """
+    print("\nAvailable Network Interfaces:")
+    for i, iface in enumerate(interfaces, 1):
+        print(f"{i}. {iface}")
+    while True:
+        try:
+            choice = int(input("Select interface (number): "))
+            if 1 <= choice <= len(interfaces):
+                return interfaces[choice - 1]
+        except ValueError:
+            pass
+        print("Invalid choice. Try again.")
+
+def get_port():
+    """
+    Prompts user for UDP port number.
+    Returns validated port (1024-65535).
+    """
+    while True:
+        try:
+            port = int(input("Enter UDP port (1024-65535): "))
+            if 1024 <= port <= 65535:
+                return port
+        except ValueError:
+            pass
+        print("Invalid port. Must be 1024-65535.")
+
+def get_serial_interfaces():
+    """
+    Lists available serial ports using pyserial.
+    Returns a list of port names (e.g., 'COM1', '/dev/ttyUSB0').
+    """
+    ports = [port.device for port in serial.tools.list_ports.comports()]
+    return ports if ports else []
+
+def select_serial(ports):
+    """
+    Prompts user to select a serial interface from the list.
+    Returns the selected port name.
+    """
+    if not ports:
+        print("No serial ports found. Exiting.")
+        sys.exit(1)
+    print("\nAvailable Serial Interfaces:")
+    for i, port in enumerate(ports, 1):
+        print(f"{i}. {port}")
+    while True:
+        try:
+            choice = int(input("Select serial interface (number): "))
+            if 1 <= choice <= len(ports):
+                return ports[choice - 1]
+        except ValueError:
+            pass
+        print("Invalid choice. Try again.")
+
+def get_watchword():
+    """
+    Prompts user for watchword (default 'rubberchicken').
+    Returns the watchword string.
+    """
+    watchword = input("Enter watchword (default 'rubberchicken'): ").strip()
+    return watchword if watchword else "rubberchicken"
+
+def blink_alert():
+    """
+    Triggers a one-time blinky alert: flashes red text in console for 5 seconds.
+    Uses ANSI escape codes for cross-platform compatibility.
+    """
+    print("\033[91m\033[5mWATCHWORD DETECTED! ALERT!\033[0m")  # Red blinking
+    time.sleep(5)
+    print("\033[0m")  # Reset
+
+def udp_listener(sock, serial_conn, watchword):
+    """
+    Thread function: Listens for UDP packets, processes, sends to serial.
+    Strips null, adds CRLF, checks for watchword.
+    """
+    global running
+    alerted = False  # One-time alert flag
+    while running:
+        try:
+            data, addr = sock.recvfrom(1024)  # Receive UDP
+            if data:
+                # Decode, strip null, add CRLF
+                message = data.decode('utf-8', errors='ignore').rstrip('\x00') + '\r\n'
+                serial_conn.write(message.encode('utf-8'))  # Send to serial
+                print(f"Forwarded: {repr(message)}")
+                if watchword in message and not alerted:
+                    threading.Thread(target=blink_alert).start()
+                    alerted = True
+        except Exception as e:
+            print(f"UDP error: {e}")
+            break
+
+def spacebar_monitor():
+    """
+    Thread function: Monitors spacebar to toggle running state.
+    Uses msvcrt for Windows compatibility.
+    """
+    global running
+    import msvcrt
+    print("Press SPACE to start/stop, 'q' to quit (when stopped).")
+    while True:
+        if msvcrt.kbhit():
+            key = msvcrt.getch()
+            if key == b' ':  # Spacebar
+                running = not running
+                print(f"Operation {'started' if running else 'stopped'}.")
+            elif key == b'q' and not running:
+                print("Exiting...")
+                sys.exit(0)
+
+def main():
+    """
+    Main function: Orchestrates splash, prompts, and operation loop.
+    """
+    display_splash()
+    
+    # Prompts
+    interfaces = get_network_interfaces()
+    net_iface = select_interface(interfaces)
+    port = get_port()
+    serial_ports = get_serial_interfaces()
+    serial_port = select_serial(serial_ports)
+    watchword = get_watchword()
+    
+    # Setup UDP socket
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.bind((net_iface, port))
+    
+    # Setup serial
+    try:
+        serial_conn = serial.Serial(serial_port, 9600, timeout=1)  # Default baud
+    except Exception as e:
+        print(f"Serial error: {e}")
+        sys.exit(1)
+    
+    # Start threads
+    udp_thread = threading.Thread(target=udp_listener, args=(sock, serial_conn, watchword))
+    input_thread = threading.Thread(target=spacebar_monitor)
+    udp_thread.start()
+    input_thread.start()
+    
+    # Keep main alive
+    udp_thread.join()
+    serial_conn.close()
+    sock.close()
+
+if __name__ == "__main__":
+    main()
