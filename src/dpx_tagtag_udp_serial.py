@@ -157,34 +157,35 @@ def get_ip_for_interface(interface_name):
 
 def get_port():
     """
-    Prompts user for UDP port number.
+    Prompts user for UDP port number (default 8976).
     Returns validated port (1024-65535).
     """
     while True:
+        port_input = input("Enter UDP port (1024-65535, default 8976): "),
+        if not port_input:
+            return 8976
         try:
-            port = int(input("Enter UDP port (1024-65535): "))
+            port = int(port_input)
             if 1024 <= port <= 65535:
                 return port
         except ValueError:
             pass
-        print("Invalid port. Must be 1024-65535.")
+        print("Invalid port. Must be 1024-65535 or empty for default.")
 
 def get_serial_interfaces():
     """
-    Lists available serial ports using pyserial.
-    Returns a list of port names (e.g., 'COM1', '/dev/ttyUSB0').
+    Lists available serial ports using pyserial, plus 'None' option.
+    Returns a list of port names including 'None'.
     """
     ports = [port.device for port in serial.tools.list_ports.comports()]
-    return ports if ports else []
+    ports.append("None (echo only)")
+    return ports
 
 def select_serial(ports):
     """
-    Prompts user to select a serial interface from the list.
-    Returns the selected port name.
+    Prompts user to select a serial interface from the list, including 'None'.
+    Returns the selected port name or None.
     """
-    if not ports:
-        print("No serial ports found. Exiting.")
-        sys.exit(1)
     print("\nAvailable Serial Interfaces:")
     for i, port in enumerate(ports, 1):
         print(f"{i}. {port}")
@@ -192,7 +193,8 @@ def select_serial(ports):
         try:
             choice = int(input("Select serial interface (number): "))
             if 1 <= choice <= len(ports):
-                return ports[choice - 1]
+                selected = ports[choice - 1]
+                return None if selected == "None (echo only)" else selected
         except ValueError:
             pass
         print("Invalid choice. Try again.")
@@ -224,11 +226,15 @@ def udp_listener(sock, serial_conn, watchword):
     while running:
         try:
             data, addr = sock.recvfrom(1024)  # Receive UDP
+            print(f"Received: {repr(data)} from {addr}")
             if data:
                 # Decode, strip null, add CRLF
                 message = data.decode('utf-8', errors='ignore').rstrip('\x00') + '\r\n'
-                serial_conn.write(message.encode('utf-8'))  # Send to serial
-                print(f"Forwarded: {repr(message)}")
+                if serial_conn:
+                    serial_conn.write(message.encode('utf-8'))  # Send to serial
+                    print(f"Forwarded: {repr(message)}")
+                else:
+                    print(f"Echo only: {repr(message)}")
                 if watchword in message and not alerted:
                     threading.Thread(target=blink_alert).start()
                     alerted = True
@@ -274,12 +280,14 @@ def main():
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.bind((ip, port))
     
-    # Setup serial
-    try:
-        serial_conn = serial.Serial(serial_port, 9600, timeout=1)  # Default baud
-    except Exception as e:
-        print(f"Serial error: {e}")
-        sys.exit(1)
+    # Setup serial if selected
+    serial_conn = None
+    if serial_port:
+        try:
+            serial_conn = serial.Serial(serial_port, 9600, timeout=1)  # Default baud
+        except Exception as e:
+            print(f"Serial error: {e}")
+            sys.exit(1)
     
     # Start threads
     udp_thread = threading.Thread(target=udp_listener, args=(sock, serial_conn, watchword))
@@ -289,7 +297,8 @@ def main():
     
     # Keep main alive
     udp_thread.join()
-    serial_conn.close()
+    if serial_conn:
+        serial_conn.close()
     sock.close()
 
 if __name__ == "__main__":
