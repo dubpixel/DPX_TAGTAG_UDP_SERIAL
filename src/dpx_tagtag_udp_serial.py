@@ -49,7 +49,14 @@ import sys
 import os
 
 # Global flag for operation state (start/stop with spacebar)
-running = False
+running = True
+
+def clear_screen():
+    """
+    Clears the console screen.
+    Cross-platform: Windows 'cls', others 'clear'.
+    """
+    os.system('cls' if os.name == 'nt' else 'clear')
 
 def display_splash():
     """
@@ -127,6 +134,7 @@ def get_ip_for_interface(interface_name):
     """
     import subprocess
     import sys
+    import ipaddress
     try:
         if sys.platform == "win32":
             # Windows: Get IP for interface
@@ -150,7 +158,15 @@ def get_ip_for_interface(interface_name):
                     break
         else:
             ip = ""
-        return ip if ip else ""
+        # Validate IP
+        if ip:
+            try:
+                addr = ipaddress.ip_address(ip)
+                if addr.version == 4:
+                    return ip
+            except ValueError:
+                pass
+        return ""
     except Exception as e:
         print(f"Error getting IP for {interface_name}: {e}. Using all interfaces.")
         return ""
@@ -161,14 +177,14 @@ def get_port():
     Returns validated port (1024-65535).
     """
     while True:
-        port_input = input("Enter UDP port (1024-65535, default 8976): "),
-        if not port_input:
-            return 8976
         try:
+            port_input = input("Enter UDP port (1024-65535, default 8976): "),
+            if not port_input:
+                return 8976
             port = int(port_input)
             if 1024 <= port <= 65535:
                 return port
-        except ValueError:
+        except (ValueError, TypeError):
             pass
         print("Invalid port. Must be 1024-65535 or empty for default.")
 
@@ -223,10 +239,14 @@ def udp_listener(sock, serial_conn, watchword):
     """
     global running
     alerted = False  # One-time alert flag
+    print("UDP listener thread started.")
     while running:
         try:
+            print("Waiting for UDP packet...")
+            sys.stdout.flush()
             data, addr = sock.recvfrom(1024)  # Receive UDP
             print(f"Received: {repr(data)} from {addr}")
+            sys.stdout.flush()
             if data:
                 # Decode, strip null, add CRLF
                 message = data.decode('utf-8', errors='ignore').rstrip('\x00') + '\r\n'
@@ -249,13 +269,18 @@ def spacebar_monitor():
     """
     global running
     import msvcrt
-    print("Press SPACE to start/stop, 'q' to quit (when stopped).")
+    print("Operation starts running. Press SPACE to stop/start listening, 'c' to clear screen, 'q' to quit (when stopped).")
     while True:
         if msvcrt.kbhit():
             key = msvcrt.getch()
             if key == b' ':  # Spacebar
                 running = not running
-                print(f"Operation {'started' if running else 'stopped'}.")
+                status = "started" if running else "stopped"
+                print(f"Operation {status}.")
+                if running:
+                    print("Now listening for UDP packets...")
+            elif key == b'c':  # Clear screen
+                clear_screen()
             elif key == b'q' and not running:
                 print("Exiting...")
                 sys.exit(0)
@@ -264,6 +289,7 @@ def main():
     """
     Main function: Orchestrates splash, prompts, and operation loop.
     """
+    clear_screen()
     display_splash()
     
     # Prompts
@@ -278,7 +304,9 @@ def main():
     
     # Setup UDP socket
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    sock.bind((ip, port))
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)  # Allow reuse of address
+    sock.bind(('', port))  # Bind to all interfaces
+    print(f"UDP socket bound to all interfaces:{port}. Listening for packets...")
     
     # Setup serial if selected
     serial_conn = None
@@ -294,6 +322,7 @@ def main():
     input_thread = threading.Thread(target=spacebar_monitor)
     udp_thread.start()
     input_thread.start()
+    print("Threads started.")
     
     # Keep main alive
     udp_thread.join()
