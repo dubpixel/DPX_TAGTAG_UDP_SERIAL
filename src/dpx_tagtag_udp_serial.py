@@ -73,19 +73,34 @@ def display_splash():
 
 def get_network_interfaces():
     """
-    Lists available network interfaces using socket module.
-    Returns a list of interface names (e.g., 'eth0', 'Wi-Fi').
+    Lists available network interfaces using platform-specific commands.
+    Windows: PowerShell, macOS: ifconfig, others: fallback.
+    Returns a list of interface names.
     """
-    interfaces = []
+    import subprocess
+    import sys
     try:
-        # Use socket to get hostname and interfaces
-        hostname = socket.gethostname()
-        interfaces.append(hostname)  # Default
-        # For more, we could use netifaces, but keeping minimal
-        # This is basic; in practice, may need expansion for full listing
+        if sys.platform == "win32":
+            # Windows: Use PowerShell
+            result = subprocess.run(
+                ["powershell.exe", "-Command", "Get-NetAdapter | Select-Object -ExpandProperty Name"],
+                capture_output=True, text=True, check=True
+            )
+            interfaces = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+        elif sys.platform == "darwin":
+            # macOS: Use ifconfig to list interfaces
+            result = subprocess.run(
+                ["ifconfig", "-l"],
+                capture_output=True, text=True, check=True
+            )
+            interfaces = result.stdout.strip().split()
+        else:
+            # Fallback for other OS
+            interfaces = ["localhost"]
+        return interfaces if interfaces else ["localhost"]
     except Exception as e:
-        print(f"Error listing network interfaces: {e}")
-    return interfaces if interfaces else ["localhost"]
+        print(f"Error listing network interfaces: {e}. Falling back to basic.")
+        return ["localhost"]
 
 def select_interface(interfaces):
     """
@@ -103,6 +118,42 @@ def select_interface(interfaces):
         except ValueError:
             pass
         print("Invalid choice. Try again.")
+
+def get_ip_for_interface(interface_name):
+    """
+    Gets the IPv4 address for the selected network interface.
+    Windows: PowerShell, macOS: ifconfig, others: fallback to '' (all interfaces).
+    Returns IP string or ''.
+    """
+    import subprocess
+    import sys
+    try:
+        if sys.platform == "win32":
+            # Windows: Get IP for interface
+            result = subprocess.run(
+                ["powershell.exe", "-Command", f"Get-NetIPAddress -InterfaceAlias '{interface_name}' | Where-Object {{$_.AddressFamily -eq 'IPv4'}} | Select-Object -ExpandProperty IPAddress | Select-Object -First 1"],
+                capture_output=True, text=True, check=True
+            )
+            ip = result.stdout.strip()
+        elif sys.platform == "darwin":
+            # macOS: Get IP for interface
+            result = subprocess.run(
+                ["ifconfig", interface_name, "inet"],
+                capture_output=True, text=True, check=True
+            )
+            # Parse output like "inet 192.168.1.1 netmask..."
+            lines = result.stdout.splitlines()
+            ip = ""
+            for line in lines:
+                if line.strip().startswith("inet "):
+                    ip = line.split()[1]
+                    break
+        else:
+            ip = ""
+        return ip if ip else ""
+    except Exception as e:
+        print(f"Error getting IP for {interface_name}: {e}. Using all interfaces.")
+        return ""
 
 def get_port():
     """
@@ -212,6 +263,8 @@ def main():
     # Prompts
     interfaces = get_network_interfaces()
     net_iface = select_interface(interfaces)
+    ip = get_ip_for_interface(net_iface)
+    print(f"Selected interface: {net_iface} (IP: {ip or 'all interfaces'})")
     port = get_port()
     serial_ports = get_serial_interfaces()
     serial_port = select_serial(serial_ports)
@@ -219,7 +272,7 @@ def main():
     
     # Setup UDP socket
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    sock.bind((net_iface, port))
+    sock.bind((ip, port))
     
     # Setup serial
     try:
