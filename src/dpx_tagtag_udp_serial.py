@@ -233,7 +233,6 @@ def udp_listener(sock, serial_conn, watchword):
     Strips null, adds CRLF, checks for watchword.
     """
     global running
-    alerted = False  # One-time alert flag
     print("UDP listener thread started.")
     while running:
         try:
@@ -250,9 +249,8 @@ def udp_listener(sock, serial_conn, watchword):
                     print(f"Forwarded: {repr(message)}")
                 else:
                     print(f"Echo only: {repr(message)}")
-                if watchword in message and not alerted:
+                if watchword in message:
                     threading.Thread(target=blink_alert).start()
-                    alerted = True
         except Exception as e:
             print(f"UDP error: {e}")
             break
